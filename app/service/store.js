@@ -1,0 +1,51 @@
+'use strict';
+// Cameras and settings, in one file that only the helper's user can read.
+const fs = require('fs');
+
+class Store {
+  constructor(file) {
+    this.file = file;
+    this.data = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { tiles: 4, cameras: [] };
+  }
+
+  get cameras() {
+    return this.data.cameras;
+  }
+
+  get tiles() {
+    return this.data.tiles;
+  }
+
+  camera(id) {
+    return this.data.cameras.find((camera) => camera.id === id);
+  }
+
+  put(camera) {
+    const index = this.data.cameras.findIndex((other) => other.id === camera.id);
+    if (index < 0) this.data.cameras.push(camera);
+    else this.data.cameras[index] = camera;
+    this.write();
+  }
+
+  remove(id) {
+    this.data.cameras = this.data.cameras.filter((camera) => camera.id !== id);
+    this.write();
+  }
+
+  setTiles(tiles) {
+    this.data.tiles = tiles;
+    this.write();
+  }
+
+  // Write a new file, then swap it in. A power cut cannot leave half a file.
+  write() {
+    const next = this.file + '.new';
+    const fd = fs.openSync(next, 'w', 0o600);
+    fs.writeSync(fd, JSON.stringify(this.data));
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fs.renameSync(next, this.file);
+  }
+}
+
+module.exports = { Store };
