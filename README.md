@@ -14,7 +14,7 @@ There is no audio, no recording and no motion alert.
 - Tapo cameras with RTSP, on the same network as the TV.
 - A Camera Account for each camera (see below).
 
-Made for an LG G5 with webOS 10.3.1, and Tapo C510W and C320WS cameras.
+Tested on an LG G5 with webOS 10.3.1, and Tapo C510W and C320WS cameras.
 
 ## Install
 
