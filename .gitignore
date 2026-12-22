@@ -1,0 +1,18 @@
+# Secrets
+.local/
+*.env
+go2rtc.yaml
+cameras.json
+*.pem
+*.key
+id_*
+webos_tv*
+
+# Build output
+build/
+dist/
+node_modules/
+*.ipk
+
+# System
+.DS_Store
