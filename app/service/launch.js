@@ -9,6 +9,7 @@ const { spawn } = require('child_process');
 const APP = path.dirname(__dirname);
 const DATA = '/var/lib/perimeter';
 const SESSION = path.join(DATA, 'run', 'session.json');
+const LOCK = path.join(DATA, 'launch.lock');
 const USER = 7350; // Not used by webOS. No other program runs as this user.
 const VERSION = JSON.parse(fs.readFileSync(path.join(APP, 'appinfo.json'), 'utf8')).version;
 
@@ -41,12 +42,31 @@ function stopOld() {
   }
 }
 
+// webOS can start the app twice at once. Without the lock, two helpers start,
+// and the one that stops later deletes the other's files.
+async function lock() {
+  fs.mkdirSync(DATA, { recursive: true });
+  for (;;) {
+    try {
+      fs.mkdirSync(LOCK);
+      return;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    try {
+      // A lock this old is from a start that was cut off.
+      if (Math.abs(Date.now() - fs.statSync(LOCK).mtimeMs) > 12000) fs.rmdirSync(LOCK);
+    } catch (error) { /* The other start just ended. */ }
+    await wait(100);
+  }
+}
+
 (async () => {
+  await lock();
   let found = await session();
   if (!found) {
     stopOld();
     fs.rmSync(path.join(DATA, 'run'), { recursive: true, force: true });
-    fs.mkdirSync(DATA, { recursive: true });
     fs.chownSync(DATA, USER, USER);
     fs.chmodSync(DATA, 0o700);
     const bin = (name) => path.join(APP, 'bin', name);
@@ -71,5 +91,6 @@ function stopOld() {
       found = await session();
     }
   }
+  fs.rmdirSync(LOCK);
   process.stdout.write(JSON.stringify(found) + '\n');
 })();
