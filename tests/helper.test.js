@@ -42,6 +42,17 @@ test('the helper', async (t) => {
     assert.deepStrictEqual(await firstPicture('preview'), [0xff, 0xd8]);
   });
 
+  // Without a quality setting, ffmpeg makes blocky pictures of about 7 kB after the first second.
+  await t.test('pictures stay sharp', async () => {
+    const response = await fetch(url('images/preview', 1));
+    const reader = response.body.getReader();
+    const parser = new FrameParser();
+    const sizes = [];
+    while (sizes.length < 40) sizes.push(...parser.push((await reader.read()).value).map((frame) => frame.length));
+    await reader.cancel();
+    assert.ok(Math.min(...sizes) > 15000, 'smallest picture: ' + Math.min(...sizes));
+  });
+
   let id;
   await t.test('saves a camera and never returns its password', async () => {
     ({ id } = await post('save', { ...lab.details, name: 'Gate' }));

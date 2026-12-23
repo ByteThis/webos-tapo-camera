@@ -22,7 +22,8 @@ class Go2rtc {
       'app: {modules: [api, ws, rtsp, exec, ffmpeg, mjpeg, mp4]}',
       `api: {listen: "", unix_listen: ${JSON.stringify(this.socket)}}`,
       'rtsp: {listen: ""}',
-      `ffmpeg: {bin: ${JSON.stringify(this.ffmpeg)}}`,
+      // Without -q:v, ffmpeg makes blocky pictures.
+      `ffmpeg: {bin: ${JSON.stringify(this.ffmpeg)}, mjpeg: "-c:v mjpeg -q:v 3"}`,
       `exec: {allow_paths: [${JSON.stringify(this.ffmpeg)}]}`,
       'log: {level: error}',
       '',
