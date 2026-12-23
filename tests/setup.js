@@ -90,7 +90,7 @@ async function start() {
   const data = path.join(dir, 'data');
   fs.mkdirSync(data);
   const session = path.join(data, 'run', 'session.json');
-  const launch = async () => {
+  const launch = async (env = {}) => {
     const helper = spawn(process.execPath, [path.join(ROOT, 'app/service/helper.js')], {
       stdio: 'inherit',
       env: {
@@ -102,6 +102,7 @@ async function start() {
         PERIMETER_RTSP_PORT: String(port),
         PERIMETER_LAN_IP: '127.0.0.1',
         PERIMETER_CLOUD_PORT: String(cloud.port),
+        ...env,
       },
     });
     children.push(helper);

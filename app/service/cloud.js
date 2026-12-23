@@ -27,6 +27,8 @@ const EXPIRED = [401, -20651, -20675];
 const ANSWER_WITHIN = 15000;
 const SILENCE = 12000;
 const HOLD = 10000;
+// TP-Link ends every connection after 120 seconds. A new one must be ready before that.
+const RENEW = Number(process.env.PERIMETER_CLOUD_RENEW) || 110000;
 const LOG_LIMIT = 100000;
 const FAKE = process.env.PERIMETER_CLOUD_PORT; // Tests use a cloud on this computer.
 
@@ -407,12 +409,35 @@ class Cloud {
       this.held.delete(slot);
       if (gone) return video.destroy();
       response.writeHead(200, { 'Content-Type': 'video/mp2t' });
-      video.on('close', () => response.destroy());
-      response.on('close', () => video.destroy());
-      return video.pipe(response);
+      return this.pass(video, camera, quality, response);
     } catch (error) {
       return response.writeHead(502).end();
     }
+  }
+
+  // Passes the video on, and continues with a new connection before the old one ends.
+  pass(video, camera, quality, response) {
+    let renewing = false;
+    const stop = () => video.destroy();
+    const ended = () => {
+      if (!renewing) response.destroy();
+    };
+    const timer = setTimeout(async () => {
+      renewing = true;
+      const next = await this.open(camera, quality).catch(() => null);
+      renewing = false;
+      if (response.destroyed) return next && next.destroy();
+      if (!next) return video.destroyed && response.destroy();
+      response.off('close', stop);
+      video.unpipe(response);
+      video.off('close', ended);
+      video.destroy();
+      return this.pass(next, camera, quality, response);
+    }, RENEW);
+    response.on('close', stop);
+    response.on('close', () => clearTimeout(timer));
+    video.on('close', ended);
+    video.pipe(response, { end: false });
   }
 }
 

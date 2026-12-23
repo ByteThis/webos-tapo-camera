@@ -115,6 +115,28 @@ test('the Tapo cloud', async (t) => {
     assert.strictEqual((await post('state')).cameras.length, 1);
   });
 
+  await t.test('video continues when TP-Link ends a connection', async () => {
+    assert.deepStrictEqual(await post('signin', { email: cloud.email, pass: cloud.pass }), { result: 'code' });
+    assert.deepStrictEqual(await post('entercode', { code: cloud.code }), { result: 'ok' });
+    helper.kill();
+    await until(() => helper.exitCode !== null);
+    ({ key, ports, helper } = await lab.launch({ PERIMETER_CLOUD_RENEW: '3000' }));
+    cloud.limit = 5000;
+    cloud.relays.length = 0;
+    const stop = new AbortController();
+    const reader = (await fetch(url('images/' + id + '/hi'), { signal: stop.signal })).body.getReader();
+    const times = [];
+    for (const end = Date.now() + 9000; Date.now() < end;) {
+      const { done } = await reader.read();
+      assert.ok(!done, 'the pictures ended');
+      times.push(Date.now());
+    }
+    stop.abort();
+    const gap = Math.max(...times.slice(1).map((time, i) => time - times[i]));
+    assert.ok(gap < 1500, `no picture for ${gap} ms`);
+    assert.ok(cloud.relays.length >= 3, 'connections: ' + cloud.relays);
+  });
+
   await t.test('signs out, and the log has no secrets', async () => {
     await post('signout');
     assert.strictEqual((await post('state')).account, null);

@@ -16,6 +16,7 @@ async function startCloud(ffmpeg) {
   const cloud = {
     email: EMAIL, pass: PASS, code: CODE,
     askCode: true, // The account needs a code by email.
+    limit: 120000, // The relay ends each connection after this time.
     offline: new Set(), // Cameras that send no video.
     token: '', refreshToken: 'R0', refreshes: 0, relays: [], requests: [],
   };
@@ -81,6 +82,7 @@ async function startCloud(ffmpeg) {
     });
   });
 
+  const started = Date.now(); // A camera's clock continues in a new connection.
   const relay = net.createServer((socket) => {
     let text = '';
     let video = null;
@@ -102,8 +104,10 @@ async function startCloud(ffmpeg) {
       socket.write('HTTP/1.1 200 OK\r\nX-Request-Type: relayservice-appStream\r\n\r\n');
       part('application/json', Buffer.from('{"type":"response","seq":1,"params":{"error_code":0,"session_id":"1"}}'));
       video = spawn(ffmpeg, ['-loglevel', 'error', '-re', '-f', 'lavfi', '-i', `testsrc2=size=${wanted === 'HD' ? '1280x720' : '640x360'}:rate=15`,
-        '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '15', '-f', 'mpegts', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
+        '-c:v', 'libx264', '-profile:v', 'main', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-g', '15',
+        '-output_ts_offset', String((Date.now() - started) / 1000), '-f', 'mpegts', '-'], { stdio: ['ignore', 'pipe', 'inherit'] });
       children.add(video);
+      setTimeout(() => socket.destroy(), cloud.limit);
       video.stdout.on('data', (chunk) => part('video/mp2t', chunk));
     });
   });
