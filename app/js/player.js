@@ -5,6 +5,7 @@ class Player extends Connection {
   constructor(id, video, onState) {
     super(id, onState);
     this.video = video;
+    this.quality = 'hi';
   }
 
   close() {

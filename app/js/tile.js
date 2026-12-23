@@ -29,11 +29,14 @@ class FrameParser {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Keeps one camera connected and reports its state:
-// connecting | live | reconnecting | offline | novideo | login
+// connecting | live | reconnecting | offline | novideo | login, and for cloud
+// cameras also remote | cloud | signin
+const STATES = { unreachable: 'offline', no_video: 'novideo' };
 class Connection {
   constructor(id, onState) {
     this.id = id;
     this.onState = onState;
+    this.quality = 'lo';
     this.seen = 0; // Time of the last picture.
   }
 
@@ -58,11 +61,11 @@ class Connection {
     this.set('connecting');
     while (!this.stopped) {
       const { result } = this.id === 'preview' ? { result: 'ok' }
-        : await Api.post('check', { id: this.id, again }).catch(() => ({ result: 'unreachable' }));
+        : await Api.post('check', { id: this.id, again, quality: this.quality }).catch(() => ({ result: 'unreachable' }));
       again = false;
       if (this.stopped) return;
-      if (result === 'login') {
-        this.set('login');
+      if (result === 'login' || result === 'signin') {
+        this.set(result);
         return; // Wait for new details. More tries could lock the camera.
       }
       if (result === 'ok') {
@@ -73,8 +76,9 @@ class Connection {
         this.set(this.seen ? 'reconnecting' : 'connecting');
         await sleep(1000);
       } else {
-        this.set(result === 'unreachable' ? 'offline' : 'novideo');
-        await sleep(4000);
+        this.set(STATES[result] || result);
+        // Ask TP-Link less often than a camera at home.
+        await sleep(result === 'remote' || result === 'cloud' ? 30000 : 4000);
       }
     }
   }

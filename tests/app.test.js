@@ -14,6 +14,9 @@ test('the app', async (t) => {
     await shot('01-welcome');
     assert.strictEqual(await focus(), 'add');
     await press('ok');
+    await see('Where is the camera?');
+    await shot('19-where');
+    await press('ok');
     await see('What is the IP address?');
     await shot('02-address');
     await typeAddress(lab.details.ip);
@@ -49,7 +52,7 @@ test('the app', async (t) => {
     await press('up');
     assert.strictEqual(await focus(), 'add');
     await shot('08-grid-menu');
-    await press('ok');
+    await press('ok', 'ok');
     await typeAddress(lab.details.ip);
     await see('Same as Front gate');
     await shot('09-reuse-login');
@@ -130,6 +133,7 @@ test('the app', async (t) => {
 
   await t.test('add a camera from a phone', async () => {
     await go('add');
+    await go('home');
     await typeAddress(lab.details.ip);
     await go('new');
     await see('What is the user?');

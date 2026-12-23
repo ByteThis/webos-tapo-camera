@@ -18,6 +18,8 @@ const ICONS = {
   erase: 'M8 6h12v12H8l-5-6zM11 9.5l5 5M16 9.5l-5 5',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   phone: 'M7 3h10v18H7zM11 18h2',
+  home: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6',
+  cloud: 'M7 19a4.5 4.5 0 01-.5-9A6 6 0 0118 9.5a4.8 4.8 0 01-.5 9.5z',
   logo: 'M3 9V5a2 2 0 012-2h4M15 3h4a2 2 0 012 2v4M21 15v4a2 2 0 01-2 2h-4M9 21H5a2 2 0 01-2-2v-4M12 11a1 1 0 100 2 1 1 0 000-2',
 };
 
@@ -31,17 +33,23 @@ const accountHelp = (title) => help(title, 'It is the Camera Account, not your T
   ['Open the camera', 'Open its settings', 'Advanced settings', 'Camera account']);
 const addressHelp = help('Find the IP address', 'In the Tapo app:', ['Open the camera', 'Open its settings', 'Device info']);
 
-const PROBLEMS = ['login', 'offline', 'novideo'];
+const signInHelp = `<div class="help"><b>Good to know</b><ul><li>This also works for cameras in another home.</li>
+  <li>The TV keeps an access key, not your password.</li><li>TP-Link does not support this. It can stop working at any time.</li></ul></div>`;
+
+const PROBLEMS = ['login', 'offline', 'novideo', 'signin', 'remote', 'cloud'];
 const MESSAGES = {
   connecting: '<div class="spinner"></div><span>Connecting</span>',
   reconnecting: '<div class="spinner"></div><b class="wait">Reconnecting</b><span class="ago"></span>',
   offline: `${icon('off', 'big bad')}<b>Camera offline</b><span>Check its power and Wi-Fi</span>`,
   novideo: `${icon('off', 'big bad')}<b>Video not available</b><span>Press OK to fix it</span>`,
   login: `${icon('lock', 'big bad')}<b>Wrong user or password</b><span>Press OK to fix it</span>`,
+  signin: `${icon('lock', 'big bad')}<b>Signed out of Tapo</b><span>Press OK to sign in</span>`,
+  remote: `${icon('off', 'big bad')}<b>Camera offline</b><span>Press OK for help</span>`,
+  cloud: `${icon('cloud', 'big bad')}<b>No connection to Tapo</b><span>Press OK for help</span>`,
   live: '',
 };
 
-let state = { cameras: [], tiles: 4, prefix: '' };
+let state = { cameras: [], tiles: 4, prefix: '', account: null };
 const stack = []; // The open screens. Back removes the last one.
 let screen = null;
 let idleTimer = null;
@@ -106,7 +114,7 @@ function confirmDelete(camera) {
     Focus.to(from);
   };
   $('#dialog').innerHTML = `<div class="box"><h1>Delete ${esc(camera.name)}?</h1>
-    <p>This removes the camera and its password from this TV. The camera itself does not change.</p>
+    <p>This removes the camera${camera.cloud ? '' : ' and its password'} from this TV. The camera itself does not change.</p>
     <div class="row">${button('keep', 'Keep camera')}${button('delete', 'Delete', 'trash', 'delete')}</div></div>`;
   Focus.root = $('#dialog');
   screen.dialog = {
@@ -145,6 +153,7 @@ function wake() {
 /* Shared parts ----------------------------------------------------------- */
 
 const camera = (id) => state.cameras.find((item) => item.id === id);
+const openProblem = (id, result) => open('problem', { draft: { ...camera(id), ready: true }, result, saved: true });
 
 function paintState(element, connection, status) {
   element.classList.toggle('problem', status !== 'live');
@@ -175,6 +184,17 @@ function textField({ value, type = 'text', placeholder = '', max = 128 }) {
 
 const typing = () => document.activeElement && document.activeElement.tagName === 'INPUT';
 
+// The keys to type numbers, for screens without the TV's keyboard.
+const pad = (keys) => `<div class="pad">${keys.map((key) => `<div ${key ? `data-go="key${key}" tabindex="-1"` : 'class="none"'}>${key === 'erase' ? icon('erase') : key}</div>`).join('')}</div>`;
+const digitOf = (code) => (code >= 48 && code <= 57 ? code - 48 : code >= 96 && code <= 105 ? code - 96 : null);
+
+function showPassword() {
+  const input = $('.field input');
+  const hidden = input.type === 'password';
+  input.type = hidden ? 'text' : 'password';
+  $('[data-go="show"] span').textContent = hidden ? 'Hide' : 'Show';
+}
+
 function edit() {
   const input = $('.field input');
   input.focus();
@@ -203,6 +223,15 @@ async function save(draft) {
   toast('Saved');
 }
 
+// After a sign-in: back to the camera that needed it, or choose a new camera.
+async function signedIn(draft) {
+  await refresh();
+  if (draft.from) return home(draft.from);
+  stack.length = stack.findIndex((entry) => entry.name === 'source') + 1;
+  stack.push({ name: 'pick', props: {} });
+  return show();
+}
+
 /* Screens ---------------------------------------------------------------- */
 
 const SCREENS = {
@@ -218,8 +247,8 @@ const SCREENS = {
 
   welcome: () => ({
     html: `<div class="welcome"></div><div class="page middle">${brand}<h1 style="font-size:88px;max-width:900px;margin-top:40px">Your cameras, live on this TV</h1>
-      <p style="font-size:38px;margin-bottom:44px">Have the camera's IP address, user and password ready.</p>${button('add', 'Add a camera', 'plus')}</div>`,
-    on: { add: () => open('address', { draft: {} }) },
+      <p style="font-size:38px;margin-bottom:44px">Use cameras in this home, or your Tapo account.</p>${button('add', 'Add a camera', 'plus')}</div>`,
+    on: { add: () => open('source') },
   }),
 
   grid(props) {
@@ -237,7 +266,7 @@ const SCREENS = {
     const inBar = () => Focus.current() && Focus.current().closest('.bar');
     const lastTile = { id: null };
     const on = {
-      add: () => open('address', { draft: {} }),
+      add: () => open('source'),
       settings: () => open('settings'),
       more: () => turn(1),
     };
@@ -245,8 +274,7 @@ const SCREENS = {
       on[id] = () => {
         const { tile } = $(`[data-go="${id}"]`);
         if (PROBLEMS.includes(tile.state)) {
-          const { name, ip, user } = camera(id);
-          open('problem', { draft: { id, name, ip, user, ready: true }, result: tile.state, saved: true });
+          openProblem(id, tile.state);
         } else {
           open('full', { id, picture: tile.seen ? tile.canvas : null });
         }
@@ -349,8 +377,7 @@ const SCREENS = {
         if ((key === 'left' || key === 'right') && several) {
           change(key === 'left' ? -1 : 1);
         } else if (key === 'ok' && PROBLEMS.includes(player.state)) {
-          const { id, name, ip, user } = camera(props.id);
-          open('problem', { draft: { id, name, ip, user, ready: true }, result: player.state, saved: true });
+          openProblem(props.id, player.state);
         } else {
           bar().classList.remove('hidden', 'label');
           Focus.to('all');
@@ -360,11 +387,152 @@ const SCREENS = {
     };
   },
 
+  source: () => ({
+    html: `<div class="page"><h1>Where is the camera?</h1><p>Choose how this TV gets the video.</p><div class="list ways">
+      <div data-go="home" tabindex="-1">${icon('home', 'big')}<div><b>In this home</b><span class="value">Direct and fast. Needs the IP address, user and password.</span></div></div>
+      <div data-go="cloud" tabindex="-1">${icon('cloud', 'big')}<div><b>Anywhere, with my Tapo account</b><span class="value">Over the internet. Needs your Tapo app login.</span></div></div></div></div>`,
+    focus: 'home',
+    on: {
+      home: () => open('address', { draft: {} }),
+      cloud: () => (state.account && state.account.ready ? open('pick') : open('email', { draft: { email: state.account ? state.account.email : '' } })),
+    },
+  }),
+
+  email({ draft }) {
+    const next = () => {
+      const email = $('.field input').value.trim();
+      if (!/.@./.test(email)) return edit();
+      draft.email = email;
+      return open('tapopass', { draft });
+    };
+    const phone = () => {
+      draft.email = $('.field input').value.trim();
+      open('phone', { draft });
+    };
+    return {
+      html: `<div class="page"><div class="two"><div><h1>What is your Tapo email?</h1><p>The login of the Tapo app on your phone.</p>
+        ${textField({ value: draft.email })}<div class="row">${button('next', 'Next', 'right')}${button('phone', 'Use my phone', 'phone')}</div></div><div>${signInHelp}</div></div></div>`,
+      on: { field: edit, next, phone },
+      submit: next,
+      enter: edit,
+    };
+  },
+
+  tapopass({ draft }) {
+    const next = () => {
+      const { value } = $('.field input');
+      if (!value) return edit();
+      return open('signing', { draft, action: 'signin', body: { email: draft.email, pass: value } });
+    };
+    return {
+      html: `<div class="page"><div class="two"><div><h1>What is your Tapo password?</h1><p>For ${esc(draft.email)}</p>
+        <div class="password">${textField({ type: 'password' })}${button('show', 'Show', 'eye')}</div>
+        <div class="row">${button('next', 'Sign in', 'right')}${button('phone', 'Use my phone', 'phone')}</div></div><div>${signInHelp}</div></div></div>`,
+      on: { field: edit, next, show: showPassword, phone: () => open('phone', { draft }) },
+      submit: next,
+      enter: edit,
+    };
+  },
+
+  signing({ draft, action, body }) {
+    let left = false;
+    return {
+      html: `<div class="page middle center"><div class="spinner" style="width:96px;height:96px;margin-bottom:44px"></div>
+        <h1>Signing in to Tapo</h1><p>This can take 20 seconds.</p>${button('cancel', 'Cancel')}</div>`,
+      on: { cancel: back },
+      async enter() {
+        const { result } = await Api.post(action, body).catch(() => ({ result: 'cloud' }));
+        if (left) return undefined;
+        if (result === 'ok') return signedIn(draft);
+        if (result === 'code' && action === 'signin') return open('code', { draft }, { replace: true });
+        if (result === 'code') {
+          back();
+          return toast('Wrong code. Try again.');
+        }
+        return open('problem', { draft: { ...draft, signingIn: true }, result }, { replace: true });
+      },
+      leave() {
+        left = true;
+      },
+    };
+  },
+
+  code({ draft }) {
+    let code = '';
+    const paint = () => {
+      $('.field').innerHTML = `${code}<span class="caret"></span>`;
+      $('[data-go="next"]').toggleAttribute('aria-disabled', code.length < 4);
+    };
+    const press = (key) => {
+      code = key === 'erase' ? code.slice(0, -1) : (code + key).slice(0, 8);
+      paint();
+      if (key !== 'erase' && code.length === 6) Focus.to('next');
+    };
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'erase'];
+    const on = {
+      next: () => open('signing', { draft, action: 'entercode', body: { code } }),
+      phone: () => open('phone', { draft, code: true }),
+      async resend() {
+        const { result } = await Api.post('sendcode');
+        toast(result === 'ok' ? 'New code sent' : 'That did not work. Try again.');
+      },
+    };
+    keys.filter(Boolean).forEach((key) => {
+      on['key' + key] = () => press(key);
+    });
+    return {
+      html: `<div class="page"><div class="two"><div><h1>Enter the code</h1><p>TP-Link sent a code to ${esc(draft.email)}.</p><div class="field"></div>
+        <div class="row">${button('next', 'Sign in', 'right')}${button('phone', 'Use my phone', 'phone')}${button('resend', 'Send a new code')}</div></div>${pad(keys)}</div></div>`,
+      focus: 'key1',
+      on,
+      enter: paint,
+      key(key, number) {
+        const digit = digitOf(number);
+        if (digit !== null) press(String(digit));
+        else if (key === 'erase') press('erase');
+        else return false;
+        return true;
+      },
+    };
+  },
+
+  pick() {
+    let left = false;
+    const on = {
+      async signout() {
+        await Api.post('signout');
+        await refresh();
+        back();
+        toast('Signed out');
+      },
+    };
+    return {
+      html: `<div class="page"><h1>Which camera?</h1><p>Signed in as ${esc(state.account ? state.account.email : '')}</p><div class="picks"><div class="spinner"></div></div></div>`,
+      on,
+      async enter() {
+        const { result, cameras = [] } = await Api.post('cloudcameras').catch(() => ({ result: 'cloud' }));
+        if (left) return undefined;
+        if (result === 'signin') return refresh().then(() => open('email', { draft: { email: state.account ? state.account.email : '' } }, { replace: true }));
+        if (result !== 'ok') return open('problem', { draft: { picking: true }, result: 'cloud' }, { replace: true });
+        cameras.forEach(({ device, name, added }, i) => {
+          on['pick' + i] = () => (added ? toast('This camera is already on this TV') : open('testing', { draft: { cloud: device, name, ready: true } }));
+        });
+        $('.picks').innerHTML = `${cameras.length ? `<div class="list long">${cameras.map(({ name, model, added }, i) => `<div data-go="pick${i}" tabindex="-1">${esc(name)}<div class="gap"></div><span class="value">${added ? 'Already added' : esc(model)}</span>${icon(added ? 'check' : 'right')}</div>`).join('')}</div>`
+          : '<p>This Tapo account has no cameras.</p>'}<div class="row" style="margin-top:36px">${button('signout', 'Sign out')}</div>`;
+        const last = stack[stack.length - 1].focus;
+        return Focus.to(last || (cameras.length ? 'pick' + Math.max(0, cameras.findIndex(({ added }) => !added)) : 'signout'));
+      },
+      leave() {
+        left = true;
+      },
+    };
+  },
+
   address({ draft }) {
     if (draft.ip === undefined) draft.ip = state.prefix;
     const next = () => {
       if (draft.ready) return advance(draft);
-      return open(state.cameras.length ? 'login' : 'user', { draft });
+      return open(state.cameras.some(({ user }) => user) ? 'login' : 'user', { draft });
     };
     const paint = () => {
       const fixed = draft.ip.startsWith(state.prefix) ? state.prefix : '';
@@ -384,12 +552,12 @@ const SCREENS = {
       html: `<div class="page"><div class="two"><div>${steps(draft, 1)}<h1>What is the IP address?</h1>
         <p>In the Tapo app, open the camera, then its settings, then Device info.</p><div class="field"></div>
         <div class="row">${button('next', 'Next', 'right')}${phoneButton(draft)}</div></div>
-        <div class="pad">${keys.map((key) => `<div data-go="key${key}" tabindex="-1">${key === 'erase' ? icon('erase') : key}</div>`).join('')}</div></div></div>`,
+        ${pad(keys)}</div></div>`,
       focus: 'key1',
       on,
       enter: paint,
       key(key, code) {
-        const digit = code >= 48 && code <= 57 ? code - 48 : code >= 96 && code <= 105 ? code - 96 : null;
+        const digit = digitOf(code);
         if (digit !== null) press(String(digit));
         else if (code === 190 || code === 110) press('.');
         else if (key === 'erase') press('erase');
@@ -402,7 +570,7 @@ const SCREENS = {
 
   login({ draft }) {
     // One entry for each different user name.
-    const logins = state.cameras.filter(({ user }, i) => state.cameras.findIndex((other) => other.user === user) === i);
+    const logins = state.cameras.filter(({ user }, i) => user && state.cameras.findIndex((other) => other.user === user) === i);
     const on = {
       new() {
         if (draft.loginFrom) {
@@ -470,12 +638,7 @@ const SCREENS = {
         field: edit,
         next,
         phone: () => open('phone', { draft }),
-        show() {
-          const input = $('.field input');
-          const hidden = input.type === 'password';
-          input.type = hidden ? 'text' : 'password';
-          $('[data-go="show"] span').textContent = hidden ? 'Hide' : 'Show';
-        },
+        show: showPassword,
       },
       submit: next,
       enter: edit,
@@ -515,7 +678,7 @@ const SCREENS = {
     let left = false;
     return {
       html: `<div class="page middle center"><div class="spinner" style="width:96px;height:96px;margin-bottom:44px"></div>
-        <h1>Connecting to ${esc(draft.name)}</h1><p>This can take 10 seconds.</p>${button('cancel', 'Cancel')}</div>`,
+        <h1>Connecting to ${esc(draft.name)}</h1><p>This can take ${draft.cloud ? 20 : 10} seconds.</p>${button('cancel', 'Cancel')}</div>`,
       on: { cancel: back },
       async enter() {
         const { result } = await Api.post('test', draft).catch(() => ({ result: 'unreachable' }));
@@ -532,12 +695,12 @@ const SCREENS = {
   preview({ draft }) {
     return {
       html: `<div class="page"><div class="two level" style="grid-template-columns:1080px 1fr;gap:70px"><div class="tile" style="position:relative;height:607px"><canvas></canvas><div class="message"></div></div>
-        <div><h1>${draft.id ? 'It works' : 'Is this the right camera?'}</h1><p>${esc(draft.name)}, ${esc(draft.ip)}</p>
-        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:22px">${button('save', draft.id ? 'Save changes' : 'Save camera', 'check')}${button('change', 'Change details', 'edit')}</div></div></div></div>`,
+        <div><h1>${draft.id ? 'It works' : 'Is this the right camera?'}</h1><p>${esc(draft.name)}, ${draft.cloud ? 'over the internet' : esc(draft.ip)}</p>
+        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:22px">${button('save', draft.id ? 'Save changes' : 'Save camera', 'check')}${button('change', draft.cloud ? 'Choose another camera' : 'Change details', draft.cloud ? 'left' : 'edit')}</div></div></div></div>`,
       on: {
         save: () => save(draft),
         change() {
-          if (draft.id) return back();
+          if (draft.id || draft.cloud) return back();
           draft.ready = false;
           return open('address', { draft });
         },
@@ -553,6 +716,8 @@ const SCREENS = {
   problem(props) {
     const { draft, result, saved } = props;
     const again = async () => {
+      if (draft.picking) return open('pick', {}, { replace: true });
+      if (draft.signingIn) return back();
       if (!saved) return open('testing', { draft }, { replace: true });
       toast('Connecting');
       const reply = await Api.post('check', { id: draft.id, again: true }).catch(() => ({ result }));
@@ -561,8 +726,22 @@ const SCREENS = {
       props.result = reply.result;
       return show('again');
     };
-    const change = { password: () => open('password', { draft }), user: () => open('user', { draft }), address: () => open('address', { draft }), again };
+    const change = {
+      signin: () => open('email', { draft: { email: state.account ? state.account.email : '', from: draft.id } }),
+      password: () => open('password', { draft }),
+      user: () => open('user', { draft }),
+      address: () => open('address', { draft }),
+      email: () => open('email', { draft }),
+      again,
+    };
     const kinds = {
+      signin: ['lock', 'Sign in to Tapo again', 'TP-Link ended the sign-in of this TV. Your cameras are still saved.', button('signin', 'Sign in', 'right'), signInHelp],
+      badlogin: ['lock', 'Wrong email or password', 'Use the same login as in the Tapo app. After 5 wrong passwords, TP-Link locks the login for some minutes.',
+        button('again', 'Change password', 'edit') + button('email', 'Change email'), signInHelp],
+      locked: ['lock', 'The Tapo login is locked', 'There were too many wrong passwords. Wait 10 minutes, then try again.', button('again', 'Try again'), signInHelp],
+      remote: ['off', `No video from ${esc(draft.name || 'this camera')}`, 'The Tapo cloud works, but this camera sends no video. Check that it is online in the Tapo app.',
+        button('again', 'Try again'), ''],
+      cloud: ['cloud', 'No connection to the Tapo cloud', 'Check that this TV has internet. If it does, the Tapo service has a problem. Try again later.', button('again', 'Try again'), ''],
       login: ['lock', 'Wrong user or password', 'The camera answered, but refused the login. Use the Camera Account from the Tapo app, not your TP-Link login.',
         button('password', 'Change password', 'edit') + button('user', 'Change user') + button('again', 'Try again'), accountHelp('Where do I find this?')],
       unreachable: ['search', `No camera at ${esc(draft.ip)}`, 'Check that the camera has power and uses the same network as this TV. Its IP address may have changed.',
@@ -570,28 +749,36 @@ const SCREENS = {
       novideo: ['off', 'This camera does not share its video', 'The camera answered, but its video connection (RTSP) is off. Create a Camera Account in the Tapo app, then try again.',
         button('again', 'Try again') + button('address', 'Change IP address', 'edit'), accountHelp('Create a Camera Account')],
     };
-    const [image, title, text, buttons, side] = kinds[{ offline: 'unreachable', no_video: 'novideo' }[result] || result];
+    const [image, title, text, buttons, side] = kinds[draft.signingIn && result === 'login' ? 'badlogin' : { offline: 'unreachable', no_video: 'novideo' }[result] || result];
     return {
       html: `<div class="page"><div class="two level"><div>${icon(image, 'big bad')}<h1 style="margin-top:24px">${title}</h1><p>${text}</p><div class="row">${buttons}</div></div><div>${side}</div></div></div>`,
       on: change,
     };
   },
 
-  phone({ draft }) {
+  phone({ draft, code: askCode }) {
+    const signIn = 'email' in draft;
+    const answers = signIn ? { email: draft.email || '', ...(askCode ? { code: '' } : {}) } : { ip: draft.ip || '', user: draft.user || '', name: draft.name || '' };
     return {
       html: `<div class="page"><div class="two level"><div><h1>Type on your phone</h1><p>Scan the code with a phone on the same Wi-Fi as this TV.</p>
-        <p>The code works once. It stops working when you leave this screen.</p><div class="row">${button('stop', 'Type on the TV instead')}</div></div><div class="qr"></div></div></div>`,
+        <p class="note">${signIn ? 'Sign in to Tapo on your phone. Keep this screen open.' : 'The code works once. It stops working when you leave this screen.'}</p><div class="row">${button('stop', 'Type on the TV instead')}</div></div><div class="qr"></div></div></div>`,
       on: { stop: back },
       async enter() {
         const { url } = await Api.post('phonestart');
         const code = qrcode(0, 'M');
         // The phone page starts with the answers so far. Never the password.
-        code.addData(`${url}&${new URLSearchParams({ ip: draft.ip || '', user: draft.user || '', name: draft.name || '' })}`);
+        code.addData(`${url}&${new URLSearchParams(answers)}`);
         code.make();
         const box = $('.qr');
         if (box) box.innerHTML = code.createSvgTag({ scalable: true, margin: 4 });
       },
       leave: () => Api.post('phonestop').catch(() => {}),
+      signin(result) {
+        if (result === 'ok') return signedIn(draft);
+        if (result === 'locked') return open('problem', { draft: { ...draft, signingIn: true }, result }, { replace: true });
+        if (result === 'code') $('.note').textContent = 'TP-Link sent a code to your email. Enter it on your phone.';
+        return undefined;
+      },
       phone(details) {
         Object.assign(draft, details, { ready: true });
         delete draft.loginFrom;
@@ -601,7 +788,7 @@ const SCREENS = {
   },
 
   settings() {
-    const on = { add: () => open('address', { draft: {} }) };
+    const on = { add: () => open('source') };
     for (let count = 1; count <= 8; count += 1) {
       on['tiles' + count] = async () => {
         await Api.post('tiles', { count });
@@ -632,12 +819,12 @@ const SCREENS = {
   },
 
   camera({ id }) {
-    const { name, ip, user } = camera(id);
-    const draft = (more) => ({ id, name, ip, user, ready: true, ...more });
+    const { name, ip, user, cloud } = camera(id);
+    const draft = () => ({ ...camera(id), ready: true });
     const row = (go, title, value) => `<div data-go="${go}" tabindex="-1">${title}<div class="gap"></div><span class="value">${esc(value)}</span>${icon('edit')}</div>`;
     return {
       html: `<div class="page"><div class="two" style="grid-template-columns:minmax(0,1fr) 760px"><div><h1>${esc(name)}</h1><div class="list" style="margin-top:36px">
-        ${row('name', 'Name', name)}${row('address', 'IP address', ip)}${row('user', 'User', user)}${row('password', 'Password', '••••••••')}
+        ${row('name', 'Name', name)}${cloud ? '' : row('address', 'IP address', ip) + row('user', 'User', user) + row('password', 'Password', '••••••••')}
         <div class="bad" data-go="delete" tabindex="-1" style="margin-top:26px">${icon('trash')}Delete camera</div></div></div>
         <div style="position:relative"><div class="tile" style="left:0;right:0;top:106px;height:428px"><canvas></canvas><div class="message"></div></div></div></div></div>`,
       on: {
@@ -738,6 +925,7 @@ async function begin() {
   if (session !== mine) return;
   Api.listen(mine.signal, (event) => {
     if (event.phone && screen.phone) screen.phone(event.phone);
+    if (event.signin && screen.signin) screen.signin(event.signin);
   }).catch(() => {}).then(() => {
     // The helper stopped by itself. Start it again.
     if (session === mine) begin();
