@@ -141,9 +141,10 @@ class Tile extends Connection {
   async show(queue, interval, signal) {
     while (!signal.aborted) {
       const start = performance.now();
+      if (queue.length > 8) queue.shift(); // Too slow. Skip a picture to stay live.
       const frame = queue.shift();
       if (frame) await this.draw(frame).catch(() => {});
-      const pause = frame ? interval() * (queue.length > 8 ? 0.7 : 1) : 10;
+      const pause = frame ? interval() : 10;
       await sleep(Math.max(0, pause - (performance.now() - start)));
     }
   }
