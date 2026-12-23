@@ -8,6 +8,7 @@ const http = require('http');
 const path = require('path');
 const { Store } = require('./store');
 const { Go2rtc } = require('./go2rtc');
+const { Cloud } = require('./cloud');
 const { probe } = require('./rtsp');
 const { startPhone, lanAddress } = require('./phone');
 
@@ -20,13 +21,20 @@ const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 const key = crypto.randomBytes(24).toString('hex');
 const store = new Store(path.join(DATA, 'cameras.json'));
-const video = new Go2rtc({ go2rtc: process.env.PERIMETER_GO2RTC, ffmpeg: process.env.PERIMETER_FFMPEG, dir: RUN });
+const cloud = new Cloud(store, path.join(DATA, 'cloud.log'));
+const video = new Go2rtc({
+  go2rtc: process.env.PERIMETER_GO2RTC,
+  ffmpeg: process.env.PERIMETER_FFMPEG,
+  dir: RUN,
+  cloudUrl: (id, quality) => `http://127.0.0.1:${ports[0]}/${key}/cloud/${id}/${quality}`,
+});
 const refused = new Set(); // Cameras that refused the login. Not tried again until edited.
 const listeners = new Set();
+let ports = [];
 let phone = null;
 let idle = null;
 
-const publicCamera = ({ id, name, ip, user }) => ({ id, name, ip, user });
+const publicCamera = ({ id, name, ip, user, cloud: device }) => (device ? { id, name, cloud: true } : { id, name, ip, user });
 
 function send(event) {
   for (const response of listeners) response.write(JSON.stringify(event) + '\n');
@@ -45,13 +53,20 @@ function exitWhenIdle() {
 }
 
 // Fills in what the app does not know: a saved password, or another camera's login.
-function complete(input) {
+async function complete(input) {
+  if (input.cloud) {
+    const { device, region, type } = await cloud.find(input.cloud);
+    return { cloud: device, region, type };
+  }
   const saved = store.camera(input.id);
   const source = store.camera(input.loginFrom);
   const login = source || { user: input.user, pass: input.pass || (saved && saved.pass) };
-  if (!login.user || !login.pass) return null;
+  if (!login.user || !login.pass || !IPV4.test(input.ip)) return null;
   return { ip: input.ip, user: String(login.user), pass: String(login.pass) };
 }
+
+// Runs a sign-in step. Resolves to: ok | code | login | locked | signin | cloud
+const result = (step) => step.then((word) => word || 'ok', (error) => error.kind || 'cloud');
 
 const actions = {
   async state() {
@@ -59,17 +74,23 @@ const actions = {
     return {
       cameras: store.cameras.map(publicCamera),
       tiles: store.tiles,
+      account: store.account && { email: store.account.email, ready: Boolean(store.account.token) },
       prefix: ip ? ip.replace(/\d+$/, '') : '',
     };
   },
 
   async test(input) {
-    if (!IPV4.test(input.ip)) return { result: 'unreachable' };
-    const details = complete(input);
+    if (!input.cloud && !IPV4.test(input.ip)) return { result: 'unreachable' };
+    let details;
+    try {
+      details = await complete(input);
+    } catch (error) {
+      return { result: error.kind || 'cloud' };
+    }
     if (!details) return { result: 'login' };
-    const result = await probe(details);
-    if (result === 'ok') await video.add(PREVIEW, details);
-    return { result };
+    const found = details.cloud ? await cloud.check(details, 'lo') : await probe(details);
+    if (found === 'ok') await video.add(PREVIEW, details);
+    return { result: found };
   },
 
   async endtest() {
@@ -78,9 +99,9 @@ const actions = {
   },
 
   async save(input) {
-    const details = complete(input);
+    const details = await complete(input);
     const name = String(input.name || '').trim().slice(0, 40);
-    if (!details || !name || !IPV4.test(input.ip)) return { error: true };
+    if (!details || !name) return { error: true };
     const camera = { id: store.camera(input.id) ? input.id : 'c' + crypto.randomBytes(6).toString('hex'), name, ...details };
     store.put(camera);
     refused.delete(camera.id);
@@ -110,19 +131,39 @@ const actions = {
   },
 
   // "again" is set when the person presses Try again.
-  async check({ id, again }) {
+  async check({ id, again, quality }) {
     const camera = store.camera(id);
     if (!camera) return { result: 'unreachable' };
+    if (camera.cloud) return { result: await cloud.check(camera, quality === 'hi' ? 'hi' : 'lo') };
     if (refused.has(id) && !again) return { result: 'login' };
-    const result = await probe(camera);
-    if (result === 'login') refused.add(id);
+    const found = await probe(camera);
+    if (found === 'login') refused.add(id);
     else refused.delete(id);
-    return { result };
+    return { result: found };
+  },
+
+  signin: async ({ email, pass }) => ({ result: await result(cloud.signIn(String(email).trim(), String(pass))) }),
+  sendcode: async () => ({ result: await result(cloud.sendCode()) }),
+  entercode: async ({ code }) => ({ result: await result(cloud.enterCode(String(code).trim())) }),
+
+  async signout() {
+    cloud.signOut();
+    return {};
+  },
+
+  async cloudcameras() {
+    try {
+      const added = new Set(store.cameras.map((camera) => camera.cloud));
+      const cameras = await cloud.cameras();
+      return { result: 'ok', cameras: cameras.map(({ device, name, model }) => ({ device, name, model, added: added.has(device) })) };
+    } catch (error) {
+      return { result: error.kind || 'cloud' };
+    }
   },
 
   async phonestart() {
     if (phone) phone.stop();
-    phone = await startPhone((details) => send({ phone: details }), process.env.PERIMETER_LAN_IP);
+    phone = await startPhone(fromPhone, process.env.PERIMETER_LAN_IP);
     return { url: phone.url };
   },
 
@@ -132,6 +173,18 @@ const actions = {
     return {};
   },
 };
+
+// Handles a message from the phone page, and answers the phone with one word.
+async function fromPhone(details) {
+  if (!('email' in details) && !('code' in details)) {
+    send({ phone: details });
+    return 'sent';
+  }
+  const run = 'code' in details ? actions.entercode : actions.signin;
+  const { result: word } = await run(details);
+  send({ signin: word });
+  return word === 'ok' ? 'sent' : word;
+}
 
 function streamName(id, quality) {
   return (id === PREVIEW || store.camera(id)) && `${id}_${quality}`;
@@ -181,13 +234,17 @@ function action(run, request, response) {
 }
 
 function onRequest(request, response) {
-  const [, given, route, id] = request.url.split('/');
+  const [, given, route, id, quality] = request.url.split('/');
   // Without the key there is no answer, so other web pages on the TV get nothing.
   if (given !== key) return response.writeHead(404).end();
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Cache-Control', 'no-store');
   if (request.method === 'GET' && route === 'events') return events(response);
   if (request.method === 'GET' && route === 'images') return images(id, request, response);
+  if (request.method === 'GET' && route === 'cloud') {
+    const camera = video.streams.get(id);
+    if (camera && camera.cloud) return cloud.serve(camera, quality, response);
+  }
   if (request.method === 'POST' && Object.prototype.hasOwnProperty.call(actions, route)) return action(actions[route], request, response);
   return response.writeHead(404).end();
 }
@@ -227,9 +284,9 @@ function listen() {
   fs.rmSync(RUN, { recursive: true, force: true });
   fs.mkdirSync(RUN, { mode: 0o700 });
   for (const camera of store.cameras) video.streams.set(camera.id, camera);
-  await video.start();
   // The TV browser opens 6 connections per port, and each tile holds one.
-  const ports = [await listen(), await listen()];
+  ports = [await listen(), await listen()];
+  await video.start();
   fs.writeFileSync(SESSION + '.new', JSON.stringify({ key, ports, version: process.env.PERIMETER_VERSION }));
   fs.renameSync(SESSION + '.new', SESSION);
   exitWhenIdle();

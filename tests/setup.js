@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
+const { startCloud } = require('./cloud.js');
 
 const ROOT = path.dirname(__dirname);
 const GO2RTC = path.join(ROOT, 'build/test/go2rtc');
@@ -84,6 +85,7 @@ async function start() {
     streams: { stream1: source('1280x720'), stream2: source('640x360') },
   }));
   const children = [spawn(GO2RTC, ['-config', path.join(dir, 'camera.yaml')], { stdio: 'ignore' })];
+  const cloud = await startCloud(ffmpeg);
   let camera = await gate(port, videoPort, attempts);
   const data = path.join(dir, 'data');
   fs.mkdirSync(data);
@@ -99,6 +101,7 @@ async function start() {
         PERIMETER_VERSION: 'test',
         PERIMETER_RTSP_PORT: String(port),
         PERIMETER_LAN_IP: '127.0.0.1',
+        PERIMETER_CLOUD_PORT: String(cloud.port),
       },
     });
     children.push(helper);
@@ -108,6 +111,7 @@ async function start() {
   return {
     data,
     attempts,
+    cloud,
     launch,
     details: { ip: '127.0.0.1', user: USER, pass: PASS },
     unplug: () => camera.close(),
@@ -116,6 +120,7 @@ async function start() {
     },
     stop() {
       camera.close();
+      cloud.stop();
       children.forEach((child) => child.kill());
       setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 500);
     },

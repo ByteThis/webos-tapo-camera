@@ -4,6 +4,8 @@
 go2rtc.yaml
 cameras.json
 *.pem
+# TP-Link's public certificates
+!app/service/tplink-ca.pem
 *.key
 id_*
 webos_tv*

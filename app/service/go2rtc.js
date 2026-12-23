@@ -7,10 +7,11 @@ const { spawn } = require('child_process');
 const { streamUrl } = require('./rtsp');
 
 class Go2rtc {
-  constructor({ go2rtc, ffmpeg, dir }) {
+  constructor({ go2rtc, ffmpeg, dir, cloudUrl }) {
     this.bin = go2rtc;
     this.ffmpeg = ffmpeg;
     this.dir = dir;
+    this.cloudUrl = cloudUrl;
     this.socket = path.join(dir, 'api.sock');
     this.config = path.join(dir, 'go2rtc.yaml');
     this.streams = new Map();
@@ -19,7 +20,7 @@ class Go2rtc {
   async start() {
     // No network ports, and ffmpeg is the only program it may start.
     fs.writeFileSync(this.config, [
-      'app: {modules: [api, ws, rtsp, exec, ffmpeg, mjpeg, mp4]}',
+      'app: {modules: [api, ws, http, mpeg, rtsp, exec, ffmpeg, mjpeg, mp4]}',
       `api: {listen: "", unix_listen: ${JSON.stringify(this.socket)}}`,
       'rtsp: {listen: ""}',
       // Without -q:v, ffmpeg makes blocky pictures.
@@ -50,8 +51,9 @@ class Go2rtc {
     this.streams.set(id, camera);
     const put = (name, sources) => this.call('PUT', '/api/streams?name=' + name +
       sources.map((source) => '&src=' + encodeURIComponent(source)).join(''));
-    await put(id + '_hi', [streamUrl(camera, 'stream1')]);
-    await put(id + '_lo', [streamUrl(camera, 'stream2'), `ffmpeg:${id}_lo#video=mjpeg`]);
+    const source = (quality) => (camera.cloud ? this.cloudUrl(id, quality) : streamUrl(camera, quality === 'hi' ? 'stream1' : 'stream2'));
+    await put(id + '_hi', [source('hi')]);
+    await put(id + '_lo', [source('lo'), `ffmpeg:${id}_lo#video=mjpeg`]);
   }
 
   async remove(id) {

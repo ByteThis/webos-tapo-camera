@@ -16,6 +16,11 @@ class Store {
     return this.data.tiles;
   }
 
+  // The Tapo account: email and access keys, never the password.
+  get account() {
+    return this.data.account || null;
+  }
+
   camera(id) {
     return this.data.cameras.find((camera) => camera.id === id);
   }
@@ -34,6 +39,11 @@ class Store {
 
   setTiles(tiles) {
     this.data.tiles = tiles;
+    this.write();
+  }
+
+  setAccount(account) {
+    this.data.account = account;
     this.write();
   }
 

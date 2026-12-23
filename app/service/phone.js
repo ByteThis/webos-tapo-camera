@@ -13,6 +13,8 @@ const FILES = {
   '/': ['phone.html', 'text/html; charset=utf-8'],
   '/nacl.js': ['vendor/nacl-fast.min.js', 'text/javascript'],
 };
+const FIELDS = ['ip', 'user', 'pass', 'name', 'email', 'code'];
+const MORE = ['code', 'login', 'cloud'];
 const MAX_BODY = 4096;
 const MAX_FAILURES = 10;
 const LIFETIME = 10 * 60 * 1000;
@@ -27,12 +29,15 @@ function open(key, body) {
   const bytes = new Uint8Array(Buffer.from(body, 'base64'));
   const plain = nacl.secretbox.open(bytes.subarray(24), bytes.subarray(0, 24), key);
   if (!plain) return null;
-  const { ip, user, pass, name } = JSON.parse(Buffer.from(plain).toString('utf8'));
-  return { ip: String(ip), user: String(user), pass: String(pass), name: String(name) };
+  const details = JSON.parse(Buffer.from(plain).toString('utf8'));
+  return Object.fromEntries(FIELDS.filter((field) => field in details).map((field) => [field, String(details[field])]));
 }
 
+// onDetails returns the word that the phone gets as an answer. After the words
+// in MORE, the phone can send another message. All other words close the page.
 function startPhone(onDetails, ip = lanAddress()) {
   const key = new Uint8Array(crypto.randomBytes(32));
+  const seen = new Set(); // A copied message does not work a second time.
   let failures = 0;
   let timer;
   const server = http.createServer((request, response) => {
@@ -51,15 +56,16 @@ function startPhone(onDetails, ip = lanAddress()) {
       body += data;
       if (body.length > MAX_BODY) request.destroy();
     });
-    request.on('end', () => {
+    request.on('end', async () => {
       let details = null;
       try {
-        details = open(key, body);
+        details = seen.has(body) ? null : open(key, body);
+        seen.add(body);
       } catch (error) { /* Not our phone page. Treated as a failure below. */ }
-      response.writeHead(details ? 200 : 403, { Connection: 'close' }).end();
+      const answer = details && await onDetails(details);
+      response.writeHead(details ? 200 : 403, { Connection: 'close' }).end(String(answer || ''));
       if (!details) failures += 1;
-      if (details || failures >= MAX_FAILURES) stop();
-      if (details) onDetails(details);
+      if ((details && !MORE.includes(answer)) || failures >= MAX_FAILURES) stop();
     });
   });
   const stop = () => {
