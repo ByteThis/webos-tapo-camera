@@ -16,6 +16,11 @@ class Store {
     return this.data.tiles;
   }
 
+  // The chosen layout for each number of cameras.
+  get layouts() {
+    return this.data.layouts || {};
+  }
+
   // The Tapo account: email and access keys, never the password.
   get account() {
     return this.data.account || null;
@@ -34,6 +39,11 @@ class Store {
 
   remove(id) {
     this.data.cameras = this.data.cameras.filter((camera) => camera.id !== id);
+    this.write();
+  }
+
+  setLayout(count, big) {
+    this.data.layouts = { ...this.layouts, [count]: big };
     this.write();
   }
 

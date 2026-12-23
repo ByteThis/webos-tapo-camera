@@ -88,27 +88,56 @@ test('the app', async (t) => {
     await live(2);
   });
 
-  await t.test('8 tiles stay live', async () => {
+  await t.test('10 tiles stay live, and the app still answers', async () => {
     await page.evaluate(async () => {
       const [{ id }] = state.cameras;
-      for (let i = 3; i <= 9; i += 1) await Api.post('save', { ip: '127.0.0.1', loginFrom: id, name: 'Camera ' + i });
-      await Api.post('tiles', { count: 8 });
+      for (let i = 3; i <= 11; i += 1) await Api.post('save', { ip: '127.0.0.1', loginFrom: id, name: 'Camera ' + i });
+      await Api.post('tiles', { count: 10 });
       await refresh();
       home();
     });
-    await live(8);
-    await shot('13-eight');
-    const last = await page.evaluate(() => state.cameras[8].id);
+    await live(10);
+    await shot('13-ten');
+    assert.strictEqual(await page.evaluate(() => Promise.race([Api.post('state').then((s) => s.tiles), sleep(2000)])), 10);
+    const last = await page.evaluate(() => state.cameras[10].id);
     await go('more');
     assert.strictEqual(await focus(), last);
     await press('left');
-    await live(8);
+    await live(10);
+  });
+
+  await t.test('choose a layout after the number of cameras', async () => {
+    const widths = () => page.evaluate(() => [...document.querySelectorAll('.tile')].map((tile) => Math.round(tile.offsetWidth)));
+    await go('settings');
+    await go('tiles5');
+    await see('Choose a layout');
+    assert.strictEqual(await focus(), 'big2');
+    await shot('13b-layout');
+    await press('right', 'ok');
+    await see('Cameras on screen');
+    assert.strictEqual(await focus(), 'tiles5');
+    await press('back');
+    await live(5);
+    assert.deepStrictEqual((await widths()).map((width) => width > 1000), [true, false, false, false, false]);
+    await shot('13c-one-big');
+    await go('settings');
+    await go('tiles5');
+    assert.strictEqual(await focus(), 'big1', 'the app remembers the layout');
+    await press('back');
+    await go('tiles1');
+    await see('1 camera on screen');
+    assert.strictEqual(await focus(), 'tiles1', 'nothing to choose for 1 camera');
+    await go('tiles10');
+    await see('Choose a layout');
+    await shot('13d-layout-ten');
+    await press('back', 'back');
+    await live(10);
   });
 
   await t.test('settings, edit and delete', async () => {
     await go('settings');
     await see('Cameras on screen');
-    assert.strictEqual(await focus(), 'tiles8');
+    assert.strictEqual(await focus(), 'tiles10');
     await shot('14-settings');
     await press('down', 'ok');
     await see('Delete camera');
@@ -126,9 +155,9 @@ test('the app', async (t) => {
     assert.strictEqual(await focus(), 'delete');
     await press('ok', 'right', 'ok');
     await see('Cameras on screen');
-    assert.strictEqual(await page.evaluate(() => state.cameras.length), 8);
+    assert.strictEqual(await page.evaluate(() => state.cameras.length), 10);
     await press('back');
-    await live(8);
+    await live(10);
   });
 
   await t.test('add a camera from a phone', async () => {

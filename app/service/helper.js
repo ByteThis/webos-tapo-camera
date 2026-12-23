@@ -34,6 +34,8 @@ let ports = [];
 let phone = null;
 let idle = null;
 
+const whole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
 const publicCamera = ({ id, name, ip, user, cloud: device }) => (device ? { id, name, cloud: true } : { id, name, ip, user });
 
 function send(event) {
@@ -74,6 +76,7 @@ const actions = {
     return {
       cameras: store.cameras.map(publicCamera),
       tiles: store.tiles,
+      layouts: store.layouts,
       account: store.account && { email: store.account.email, ready: Boolean(store.account.token) },
       prefix: ip ? ip.replace(/\d+$/, '') : '',
     };
@@ -126,7 +129,12 @@ const actions = {
   },
 
   async tiles({ count }) {
-    if (Number.isInteger(count) && count >= 1 && count <= 8) store.setTiles(count);
+    if (whole(count, 1, 10)) store.setTiles(count);
+    return {};
+  },
+
+  async layout({ count, big }) {
+    if (whole(count, 1, 10) && whole(big, 0, 3)) store.setLayout(count, big);
     return {};
   },
 

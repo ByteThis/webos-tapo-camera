@@ -45,7 +45,8 @@ const Api = {
     }
   },
 
-  // The first 5 tiles use the second port, the others share the first one.
-  imagesUrl: (id, slot = 0, quality = 'lo') => `http://${Api.base[slot < 5 ? 1 : 0]}/images/${id}/${quality}`,
+  // The browser opens at most 6 connections to a port. Tile 0 is a WebSocket,
+  // 1 to 5 use the second port, and 6 to 9 leave 2 on the first one for the rest.
+  imagesUrl: (id, slot = 0, quality = 'lo') => `http://${Api.base[slot < 6 ? 1 : 0]}/images/${id}/${quality}`,
   videoUrl: (id) => `ws://${Api.base[0]}/video/${id}`,
 };
