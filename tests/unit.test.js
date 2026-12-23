@@ -113,6 +113,9 @@ test('cameras are saved in a file that only its owner can read', () => {
   store.setTiles(6);
   store.setLayout(5, 1);
   assert.deepStrictEqual(new Store(file).layouts, { 5: 1 });
+  assert.ok(store.setOrder(['b', 'a']));
+  assert.deepStrictEqual(new Store(file).cameras.map(({ id }) => id), ['b', 'a']);
+  for (const wrong of [['a'], ['a', 'a'], ['a', 'x'], ['a', 'b', 'a']]) assert.ok(!store.setOrder(wrong), String(wrong));
   store.remove('b');
   const again = new Store(file);
   assert.deepStrictEqual(again.cameras.map(({ name, pass }) => [name, pass]), [['Front gate', PASS]]);

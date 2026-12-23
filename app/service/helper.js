@@ -138,6 +138,8 @@ const actions = {
     return {};
   },
 
+  order: async ({ ids }) => (Array.isArray(ids) && store.setOrder(ids) ? {} : { error: true }),
+
   // "again" is set when the person presses Try again.
   async check({ id, again, quality }) {
     const camera = store.camera(id);

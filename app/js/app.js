@@ -7,6 +7,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  order: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6',
   check: 'M4 12l6 6L20 6',
@@ -796,7 +797,7 @@ const SCREENS = {
   },
 
   settings() {
-    const on = { add: () => open('source') };
+    const on = { add: () => open('source'), order: () => open('order') };
     for (let count = 1; count <= 10; count += 1) {
       on['tiles' + count] = async () => {
         await Api.post('tiles', { count });
@@ -813,12 +814,12 @@ const SCREENS = {
       html: `<div class="page"><h1>Settings</h1><h2 style="margin-top:0">Cameras on screen</h2>
         <p style="font-size:30px;margin-bottom:18px;max-width:none">Choose a number, then a layout. More cameras go on the next page.</p>
         <div class="numbers">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((count) => `<div class="${count === state.tiles ? 'on' : ''}" data-go="tiles${count}" tabindex="-1">${count}</div>`).join('')}</div>
-        <h2>Your cameras</h2><div class="list long">${state.cameras.map(({ id, name }) => `<div data-go="${id}" tabindex="-1">${esc(name)}<div class="gap"></div><span class="value">Edit or delete</span>${icon('right')}</div>`).join('')}
+        <h2>Your cameras</h2><div class="list long">${state.cameras.length > 1 ? `<div data-go="order" tabindex="-1">${icon('order')}Change order</div>` : ''}${state.cameras.map(({ id, name }) => `<div data-go="${id}" tabindex="-1">${esc(name)}<div class="gap"></div><span class="value">Edit or delete</span>${icon('right')}</div>`).join('')}
         <div data-go="add" tabindex="-1">${icon('plus')}Add camera</div></div></div>`,
       focus: 'tiles' + state.tiles,
       on,
       key(key) {
-        if (key === 'up' && Focus.current().dataset.go === state.cameras[0].id) {
+        if (key === 'up' && Focus.current() === $('.list').firstElementChild) {
           Focus.to('tiles' + state.tiles);
           return true;
         }
@@ -846,6 +847,66 @@ const SCREENS = {
         <div class="plans">${cards.join('')}</div></div>`,
       focus: 'big' + layoutOf(count),
       on,
+    };
+  },
+
+  // OK picks a camera up, Up and Down move it, and OK saves. With the pointer:
+  // select a camera, then the place where it must go.
+  order() {
+    let held = null;
+    let before = null;
+    const on = {};
+    const rows = () => state.cameras.map(({ id, name }, i) => `<div class="${id === held ? 'held' : ''}" data-go="${id}" tabindex="-1">
+      <span class="value">${i + 1}</span>${esc(name)}<div class="gap"></div>${id === held ? `<span class="value">Up or Down, then OK</span>${icon('order')}` : ''}</div>`).join('');
+    const paint = (focus) => {
+      $('.list').innerHTML = rows();
+      Focus.to(focus);
+    };
+    const place = (id) => state.cameras.findIndex((item) => item.id === id);
+    const move = (id, index) => {
+      const others = state.cameras.filter((item) => item.id !== id);
+      others.splice(index, 0, camera(id));
+      state.cameras = others;
+    };
+    const cancel = () => {
+      const id = held;
+      held = null;
+      state.cameras = before;
+      paint(id);
+    };
+    state.cameras.forEach(({ id }) => {
+      on[id] = async () => {
+        if (!held) {
+          held = id;
+          before = state.cameras;
+          return paint(id);
+        }
+        if (id !== held) move(held, place(id));
+        const { error } = await Api.post('order', { ids: state.cameras.map((item) => item.id) }).catch(() => ({ error: true }));
+        if (error) {
+          cancel();
+          return toast('That did not work. Try again.');
+        }
+        const moved = held;
+        held = null;
+        paint(moved);
+        return toast('Saved');
+      };
+    });
+    return {
+      html: `<div class="page"><h1>Change order</h1><p style="max-width:none">Press OK on a camera, move it with Up and Down, then press OK again. The first cameras get the big tiles and the best picture.</p>
+        <div class="list long">${rows()}</div></div>`,
+      on,
+      key(key) {
+        if (!held || key === 'ok') return false;
+        if (key === 'back') {
+          cancel();
+        } else if (key === 'up' || key === 'down') {
+          move(held, Math.max(0, place(held) + (key === 'up' ? -1 : 1)));
+          paint(held);
+        }
+        return true;
+      },
     };
   },
 

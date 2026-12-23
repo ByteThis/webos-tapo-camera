@@ -134,12 +134,41 @@ test('the app', async (t) => {
     await live(10);
   });
 
+  await t.test('change the order with the remote and with the pointer', async () => {
+    const names = () => page.evaluate(() => state.cameras.map(({ name }) => name).slice(0, 4));
+    const saved = () => page.evaluate(async () => (await Api.post('state')).cameras.map(({ name }) => name).slice(0, 4));
+    const [a, b, c, d] = await names();
+    await go('settings');
+    await press('down');
+    assert.strictEqual(await focus(), 'order');
+    await press('ok');
+    await see('Press OK on a camera');
+    await press('ok', 'down', 'down');
+    await shot('13e-order');
+    assert.deepStrictEqual(await names(), [b, c, a, d]);
+    assert.deepStrictEqual(await saved(), [a, b, c, d], 'not saved yet');
+    await press('back');
+    assert.deepStrictEqual(await names(), [a, b, c, d], 'Back cancels');
+    await press('down', 'ok', 'up', 'ok');
+    await see('Saved');
+    assert.deepStrictEqual(await saved(), [b, a, c, d]);
+    await (await page.$$('.list > div'))[1].click();
+    await see('Up or Down, then OK');
+    await (await page.$$('.list > div'))[0].click();
+    await until(async () => (await saved())[0] === a);
+    assert.deepStrictEqual(await saved(), [a, b, c, d]);
+    await press('back');
+    assert.strictEqual(await focus(), 'order');
+    await press('back');
+    await live(10);
+  });
+
   await t.test('settings, edit and delete', async () => {
     await go('settings');
     await see('Cameras on screen');
     assert.strictEqual(await focus(), 'tiles10');
     await shot('14-settings');
-    await press('down', 'ok');
+    await press('down', 'down', 'ok');
     await see('Delete camera');
     await live(1);
     await shot('15-edit');

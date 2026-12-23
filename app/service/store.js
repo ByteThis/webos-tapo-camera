@@ -42,6 +42,15 @@ class Store {
     this.write();
   }
 
+  // Takes the ids of all cameras in their new order.
+  setOrder(ids) {
+    const cameras = ids.map((id) => this.camera(id));
+    if (cameras.includes(undefined) || ids.length !== this.cameras.length || new Set(ids).size !== ids.length) return false;
+    this.data.cameras = cameras;
+    this.write();
+    return true;
+  }
+
   setLayout(count, big) {
     this.data.layouts = { ...this.layouts, [count]: big };
     this.write();
