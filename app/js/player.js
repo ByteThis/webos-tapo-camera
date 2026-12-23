@@ -30,7 +30,7 @@ class Player extends Connection {
     socket.binaryType = 'arraybuffer';
 
     const pump = () => {
-      if (!buffer || buffer.updating) return;
+      if (this.socket !== socket || !buffer || buffer.updating) return; // After close(), the buffer is gone.
       const { buffered } = buffer;
       if (buffered.length && video.currentTime - buffered.start(0) > 20) buffer.remove(0, video.currentTime - 5);
       else if (queue.length) buffer.appendBuffer(queue.shift());
