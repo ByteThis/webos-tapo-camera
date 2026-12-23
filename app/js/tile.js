@@ -111,31 +111,52 @@ class Tile extends Connection {
       const response = await fetch(Api.imagesUrl(this.id, this.slot), { signal });
       const reader = response.body.getReader();
       const parser = new FrameParser();
-      let drawing = false;
+      const queue = [];
+      let last = performance.now();
+      let time = 0;
+      let count = 0;
+      this.show(queue, () => time / count, signal);
       for (;;) {
         const { value, done } = await reader.read();
         if (done) return;
-        const frame = parser.push(value).pop();
-        if (!frame) continue;
+        const frames = parser.push(value);
+        if (!frames.length) continue;
         clearTimeout(watchdog);
         watchdog = setTimeout(() => this.close(), 8000);
-        if (drawing) continue;
-        drawing = true;
-        createImageBitmap(new Blob([frame], { type: 'image/jpeg' })).then((bitmap) => {
-          if (this.canvas.width !== bitmap.width) {
-            this.canvas.width = bitmap.width;
-            this.canvas.height = bitmap.height;
-          }
-          this.context.drawImage(bitmap, 0, 0);
-          bitmap.close();
-          this.picture();
-        }).catch(() => {}).then(() => {
-          drawing = false;
-        });
+        const now = performance.now();
+        time = time * 0.95 + now - last;
+        count = count * 0.95 + frames.length;
+        last = now;
+        queue.push(...frames);
+        if (queue.length > 30) queue.splice(0, queue.length - 4); // Too late to show.
       }
     } finally {
       clearTimeout(watchdog);
     }
+  }
+
+  // The Tapo cloud sends pictures in groups. This shows them one by one, at
+  // the camera's own speed.
+  async show(queue, interval, signal) {
+    while (!signal.aborted) {
+      const start = performance.now();
+      const frame = queue.shift();
+      if (frame) await this.draw(frame).catch(() => {});
+      const pause = frame ? interval() * (queue.length > 8 ? 0.7 : 1) : 10;
+      await sleep(Math.max(0, pause - (performance.now() - start)));
+    }
+  }
+
+  async draw(frame) {
+    const bitmap = await createImageBitmap(new Blob([frame], { type: 'image/jpeg' }));
+    if (this.stopped) return bitmap.close();
+    if (this.canvas.width !== bitmap.width) {
+      this.canvas.width = bitmap.width;
+      this.canvas.height = bitmap.height;
+    }
+    this.context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return this.picture();
   }
 }
 
