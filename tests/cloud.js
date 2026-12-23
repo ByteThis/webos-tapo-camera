@@ -109,12 +109,14 @@ async function startCloud(ffmpeg) {
       children.add(video);
       setTimeout(() => socket.destroy(), cloud.limit);
       video.stdout.on('data', (chunk) => part('video/mp2t', chunk));
+      video.on('exit', () => socket.destroy());
     });
   });
 
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   await new Promise((done) => relay.listen(0, '127.0.0.1', done));
   cloud.port = server.address().port;
+  cloud.hangUp = () => children.forEach((child) => child.kill());
   cloud.expire = () => { cloud.token = 'expired'; };
   cloud.stop = () => {
     server.close();

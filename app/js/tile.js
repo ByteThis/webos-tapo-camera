@@ -92,11 +92,12 @@ class Connection {
 // Draws a camera on a canvas. Eight <img> streams slow the TV's menus to
 // 17 frames per second. The same pictures on canvases keep about 58.
 class Tile extends Connection {
-  constructor(id, canvas, onState, slot) {
+  constructor(id, canvas, onState, slot, quality = 'lo') {
     super(id, onState);
     this.canvas = canvas;
     this.context = canvas.getContext('2d', { alpha: false });
     this.slot = slot;
+    this.quality = quality;
   }
 
   close() {
@@ -108,7 +109,7 @@ class Tile extends Connection {
     const { signal } = this.abort;
     let watchdog = setTimeout(() => this.close(), 15000);
     try {
-      const response = await fetch(Api.imagesUrl(this.id, this.slot), { signal });
+      const response = await fetch(Api.imagesUrl(this.id, this.slot, this.quality), { signal });
       const reader = response.body.getReader();
       const parser = new FrameParser();
       const queue = [];

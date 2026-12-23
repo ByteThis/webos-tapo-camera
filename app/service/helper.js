@@ -190,8 +190,8 @@ function streamName(id, quality) {
   return (id === PREVIEW || store.camera(id)) && `${id}_${quality}`;
 }
 
-function images(id, request, response) {
-  const name = streamName(id, 'lo');
+function images(id, quality, request, response) {
+  const name = streamName(id, quality === 'hi' ? 'hi' : 'lo');
   if (!name) return response.writeHead(404).end();
   const upstream = video.request({ path: '/api/stream.mjpeg?src=' + name });
   upstream.on('response', (stream) => {
@@ -240,7 +240,7 @@ function onRequest(request, response) {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Cache-Control', 'no-store');
   if (request.method === 'GET' && route === 'events') return events(response);
-  if (request.method === 'GET' && route === 'images') return images(id, request, response);
+  if (request.method === 'GET' && route === 'images') return images(id, quality, request, response);
   if (request.method === 'GET' && route === 'cloud') {
     const camera = video.streams.get(id);
     if (camera && camera.cloud) return cloud.serve(camera, quality, response);

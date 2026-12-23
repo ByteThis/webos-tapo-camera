@@ -23,8 +23,9 @@ class Go2rtc {
       'app: {modules: [api, ws, http, mpeg, rtsp, exec, ffmpeg, mjpeg, mp4]}',
       `api: {listen: "", unix_listen: ${JSON.stringify(this.socket)}}`,
       'rtsp: {listen: ""}',
-      // Without -q:v, ffmpeg makes blocky pictures.
-      `ffmpeg: {bin: ${JSON.stringify(this.ffmpeg)}, mjpeg: "-c:v mjpeg -q:v 3"}`,
+      // Without -q:v, ffmpeg makes blocky pictures. The other settings halve the
+      // work of HD video, with almost no loss at the size of a tile.
+      `ffmpeg: {bin: ${JSON.stringify(this.ffmpeg)}, global: "-hide_banner -threads 1 -flags2 +fast -skip_loop_filter all", mjpeg: "-c:v mjpeg -q:v 3 -sws_flags fast_bilinear"}`,
       `exec: {allow_paths: [${JSON.stringify(this.ffmpeg)}]}`,
       'log: {level: error}',
       '',
@@ -52,7 +53,7 @@ class Go2rtc {
     const put = (name, sources) => this.call('PUT', '/api/streams?name=' + name +
       sources.map((source) => '&src=' + encodeURIComponent(source)).join(''));
     const source = (quality) => (camera.cloud ? this.cloudUrl(id, quality) : streamUrl(camera, quality === 'hi' ? 'stream1' : 'stream2'));
-    await put(id + '_hi', [source('hi')]);
+    await put(id + '_hi', [source('hi'), `ffmpeg:${id}_hi#video=mjpeg#width=1280`]);
     await put(id + '_lo', [source('lo'), `ffmpeg:${id}_lo#video=mjpeg`]);
   }
 

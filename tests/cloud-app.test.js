@@ -84,7 +84,7 @@ test('the app with the Tapo cloud', async (t) => {
   await t.test('sign in again from the camera, on a phone', async () => {
     cloud.refreshToken = 'gone';
     cloud.expire();
-    await go(await page.evaluate(() => state.cameras[0].id)); // Fullscreen needs a new connection, and TP-Link refuses it.
+    cloud.hangUp(); // The app needs a new connection, and TP-Link refuses it.
     await see('Signed out of Tapo');
     await shot('28-signed-out');
     await press('ok');

@@ -168,8 +168,10 @@ function paintState(element, connection, status) {
   count();
 }
 
-function startTile(element, id, slot) {
-  element.tile = new Tile(id, element.querySelector('canvas'), (status) => paintState(element, element.tile, status), slot);
+function startTile(element, id, slot, quality) {
+  const video = element.querySelector('video');
+  const paint = (status) => paintState(element, element.tile, status);
+  element.tile = video ? new Player(id, video, paint) : new Tile(id, element.querySelector('canvas'), paint, slot, quality);
   return element.tile.start();
 }
 
@@ -257,6 +259,8 @@ const SCREENS = {
     const first = props.page * state.tiles;
     const cameras = state.cameras.slice(first, first + state.tiles);
     const rects = tileLayout(cameras.length);
+    // The TV's processor cannot show more HD tiles than this.
+    const hd = cameras.length < 5 ? 4 : cameras.length < 8 ? 3 : 2;
     const turn = (step) => {
       props.page = (props.page + step + pages) % pages;
       show();
@@ -283,12 +287,12 @@ const SCREENS = {
     return {
       html: `${cameras.map(({ id, name }, i) => `<div class="tile ${rects[i].w < 520 ? 'small' : ''}" data-go="${id}" tabindex="-1"
           style="left:${96 + rects[i].x}px;top:${54 + rects[i].y}px;width:${rects[i].w}px;height:${rects[i].h}px">
-          <canvas></canvas><div class="message"></div><div class="name">${esc(name)}</div></div>`).join('')}
+          ${i ? '<canvas></canvas>' : '<video muted></video>'}<div class="message"></div><div class="name">${esc(name)}</div></div>`).join('')}
         <div class="bar top">${brand}<div class="gap"></div>${pages > 1 ? button('more', 'More cameras', 'right') : ''}
         ${button('add', 'Add camera', 'plus')}${button('settings', 'Settings', 'settings')}</div>`,
       focus: cameras[0].id,
       on,
-      enter: () => cameras.forEach(({ id }, i) => startTile($(`[data-go="${id}"]`), id, i)),
+      enter: () => cameras.forEach(({ id }, i) => startTile($(`[data-go="${id}"]`), id, i, i < hd ? 'hi' : 'lo')),
       leave: () => document.querySelectorAll('.tile').forEach((element) => element.tile.stop()),
       pointer: () => bar(true),
       idle() {

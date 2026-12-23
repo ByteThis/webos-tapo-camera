@@ -46,6 +46,6 @@ const Api = {
   },
 
   // The first 5 tiles use the second port, the others share the first one.
-  imagesUrl: (id, slot = 0) => `http://${Api.base[slot < 5 ? 1 : 0]}/images/${id}`,
+  imagesUrl: (id, slot = 0, quality = 'lo') => `http://${Api.base[slot < 5 ? 1 : 0]}/images/${id}/${quality}`,
   videoUrl: (id) => `ws://${Api.base[0]}/video/${id}`,
 };

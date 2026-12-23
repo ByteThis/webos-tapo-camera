@@ -1,5 +1,6 @@
 'use strict';
-// Fullscreen video. go2rtc sends the camera's own video over a WebSocket, and
+// Fullscreen video, and the largest tile. The TV plays only one video at a
+// time. go2rtc sends the camera's own video over a WebSocket, and
 // the TV's hardware decoder plays it.
 class Player extends Connection {
   constructor(id, video, onState) {
