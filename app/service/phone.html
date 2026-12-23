@@ -43,7 +43,11 @@ button { height: 54px; padding: 0 20px; border: 0; border-radius: 27px; backgrou
 <script>
 const $ = (id) => document.getElementById(id);
 const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-const key = bytes(location.hash.slice(1));
+const [code, ...answers] = location.hash.slice(1).split('&');
+const key = bytes(code);
+new URLSearchParams(answers.join('&')).forEach((value, id) => {
+  if (['ip', 'user', 'name'].includes(id)) $(id).value = value;
+});
 $('show').onclick = () => {
   const hidden = $('pass').type === 'password';
   $('pass').type = hidden ? 'text' : 'password';

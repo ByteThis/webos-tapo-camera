@@ -187,7 +187,17 @@ test('the app', async (t) => {
 
   await t.test('add a camera from a phone', async () => {
     await go('add');
-    await go('phone');
+    await typeAddress(lab.details.ip);
+    await go('new');
+    await see('What is the user?');
+    await page.keyboard.type(lab.details.user);
+    await go('phone'); // From the user screen.
+    await see('Type on your phone');
+    await press('back');
+    await see('What is the user?');
+    await press('ok');
+    await see('What is the password?');
+    await go('phone'); // From the password screen.
     await until(() => page.evaluate(() => Boolean(document.querySelector('.qr svg'))));
     await shot('17-phone');
     const image = await (await page.$('.qr')).screenshot({ encoding: 'base64' });
@@ -203,8 +213,8 @@ test('the app', async (t) => {
     const phone = await other.newPage();
     await phone.setViewport({ width: 390, height: 844 });
     await phone.goto(url);
-    await phone.type('#ip', lab.details.ip);
-    await phone.type('#user', lab.details.user);
+    assert.strictEqual(await phone.$eval('#ip', (input) => input.value), lab.details.ip);
+    assert.strictEqual(await phone.$eval('#user', (input) => input.value), lab.details.user);
     await phone.type('#pass', lab.details.pass);
     await phone.type('#name', 'From phone');
     await phone.screenshot({ path: path.join(SHOTS, '18-phone-page.png') });

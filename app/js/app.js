@@ -181,6 +181,9 @@ function edit() {
   input.setSelectionRange(input.value.length, input.value.length);
 }
 
+// Every step of adding a camera can continue on the phone.
+const phoneButton = (draft) => (draft.id ? '' : button('phone', 'Use my phone', 'phone'));
+
 // After a change: test new details, or go to the next question.
 function advance(draft, next) {
   if (draft.ready) open('testing', { draft });
@@ -380,7 +383,7 @@ const SCREENS = {
     return {
       html: `<div class="page"><div class="two"><div>${steps(draft, 1)}<h1>What is the IP address?</h1>
         <p>In the Tapo app, open the camera, then its settings, then Device info.</p><div class="field"></div>
-        <div class="row">${button('next', 'Next', 'right')}${draft.id ? '' : button('phone', 'Use my phone', 'phone')}</div></div>
+        <div class="row">${button('next', 'Next', 'right')}${phoneButton(draft)}</div></div>
         <div class="pad">${keys.map((key) => `<div data-go="key${key}" tabindex="-1">${key === 'erase' ? icon('erase') : key}</div>`).join('')}</div></div></div>`,
       focus: 'key1',
       on,
@@ -436,10 +439,14 @@ const SCREENS = {
       draft.user = user;
       return open('password', { draft });
     };
+    const phone = () => {
+      draft.user = $('.field input').value.trim();
+      open('phone', { draft });
+    };
     return {
       html: `<div class="page"><div class="two"><div>${steps(draft, 2)}<h1>What is the user?</h1><p>The user name of the Camera Account.</p>
-        ${textField({ value: draft.user })}${button('next', 'Next', 'right')}</div><div>${accountHelp('Where do I find this?')}</div></div></div>`,
-      on: { field: edit, next },
+        ${textField({ value: draft.user })}<div class="row">${button('next', 'Next', 'right')}${phoneButton(draft)}</div></div><div>${accountHelp('Where do I find this?')}</div></div></div>`,
+      on: { field: edit, next, phone },
       submit: next,
       enter: edit,
     };
@@ -458,10 +465,11 @@ const SCREENS = {
       html: `<div class="page"><div class="two"><div>${steps(draft, 3)}<h1>What is the password?</h1>
         <p>${kept ? 'Leave this empty to keep the saved password.' : 'All symbols are allowed.'}</p>
         <div class="password">${textField({ value: draft.pass, type: 'password' })}${button('show', 'Show', 'eye')}</div>
-        ${button('next', draft.ready ? 'Test the camera' : 'Next', 'right')}</div><div>${accountHelp('Where do I find this?')}</div></div></div>`,
+        <div class="row">${button('next', draft.ready ? 'Test the camera' : 'Next', 'right')}${phoneButton(draft)}</div></div><div>${accountHelp('Where do I find this?')}</div></div></div>`,
       on: {
         field: edit,
         next,
+        phone: () => open('phone', { draft }),
         show() {
           const input = $('.field input');
           const hidden = input.type === 'password';
@@ -577,7 +585,8 @@ const SCREENS = {
       async enter() {
         const { url } = await Api.post('phonestart');
         const code = qrcode(0, 'M');
-        code.addData(url);
+        // The phone page starts with the answers so far. Never the password.
+        code.addData(`${url}&${new URLSearchParams({ ip: draft.ip || '', user: draft.user || '', name: draft.name || '' })}`);
         code.make();
         const box = $('.qr');
         if (box) box.innerHTML = code.createSvgTag({ scalable: true, margin: 4 });

@@ -39,7 +39,7 @@ Then, on the TV:
 
 In your router, reserve a fixed IP address for each camera. If the address changes, the app cannot find the camera.
 
-To type faster, select **Use my phone** and scan the code. The LG ThinQ app's keyboard also works.
+To type faster, select **Use my phone** on the address, user or password screen, and scan the code. The LG ThinQ app's keyboard also works.
 
 ## Use
 
