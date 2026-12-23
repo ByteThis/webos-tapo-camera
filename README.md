@@ -16,14 +16,15 @@
 
 ![Six cameras on one screen](docs/images/grid.jpg)
 
-Perimeter is a free, open source app for LG TVs. It shows the live video of your TP-Link Tapo cameras, up to 8 at the same time. Select a camera to see it fullscreen. Add cameras from your own network, or from anywhere with your Tapo account. You need a rooted TV, because LG's store does not offer the app.
+Perimeter is a free, open source app for LG TVs. It shows the live video of your TP-Link Tapo cameras, up to 10 at the same time. Select a camera to see it fullscreen. Add cameras from your own network, or from anywhere with your Tapo account. You need a rooted TV, because LG's store does not offer the app.
 
 Perimeter runs entirely on the TV. You do not need a computer, a server or a hub.
 
 ## Features
 
-- **Up to 8 cameras on one screen.** The layout adapts to the number that you choose.
-- **HD in the grid.** With up to 4 cameras on screen, every tile is HD. With more, the first 2 or 3 tiles are HD.
+- **Up to 10 cameras on one screen.** Choose the layout, for example 1 big and 4 small.
+- **Your order.** Move the most important cameras to the big tiles.
+- **HD in the grid.** With up to 4 cameras on screen, every tile is HD. With more, the first 1 to 3 tiles are HD.
 - **Fullscreen view** in the camera's full quality, decoded by the TV's hardware.
 - **Cameras at home** connect directly over your network, without the cloud.
 - **Cameras anywhere** connect through your Tapo account.
@@ -40,6 +41,8 @@ Perimeter has no audio, recording or motion alerts.
 | ![Fullscreen view with controls](docs/images/fullscreen.jpg) | ![Choose where the camera is](docs/images/add-camera.jpg) |
 | **Cameras of a Tapo account** | **Settings** |
 | ![List of cameras](docs/images/choose-camera.jpg) | ![Settings](docs/images/settings.jpg) |
+| **Choose a layout** | **Change the order** |
+| ![Three layouts for 6 cameras](docs/images/layout.jpg) | ![A camera moves to another place](docs/images/order.jpg) |
 
 ## Requirements
 
@@ -101,7 +104,11 @@ To sign out, open the same camera list and select **Sign out**.
 | Fullscreen | OK | Show the controls |
 | Anywhere | Back | One level up |
 
-To edit or delete a camera, open **Settings** and select the camera.
+In **Settings** you can also:
+
+- **Change the layout:** select the number of cameras on screen, then a layout.
+- **Change the order:** select **Change order**. Press OK on a camera, move it with Up and Down, then press OK again. Back cancels.
+- **Edit or delete a camera:** select the camera.
 
 ## Troubleshooting
 
@@ -140,15 +147,16 @@ flowchart LR
 
 LG lets an app play only one video at a time. Perimeter uses it for fullscreen, and for the first tile of the grid. ffmpeg turns the video of the other tiles into JPEG pictures on the TV's processor.
 
-The processor cannot do this in HD for 8 cameras. The number of HD tiles therefore depends on the number of cameras on screen:
+The processor cannot do this in HD for 10 cameras. The number of HD tiles therefore depends on the number of cameras on screen:
 
 | Cameras on screen | HD tiles |
 |---|---|
 | 1 to 4 | All |
 | 5 to 7 | 3 |
 | 8 | 2 |
+| 9 or 10 | 1, or 2 in the layout with 2 big tiles |
 
-The other tiles use the camera's low quality stream (640x360).
+The other tiles use the camera's low quality stream (640x360). On an LG G5, 5 cameras show about 15 pictures per second, and 10 cameras show 7 to 9.
 
 ## Build from source
 
