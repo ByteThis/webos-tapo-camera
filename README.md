@@ -106,7 +106,7 @@ To sign out, open the same camera list and select **Sign out**.
 
 In **Settings** you can also:
 
-- **Change the layout:** select the number of cameras on screen, then a layout.
+- **Change the layout:** select **Screens and layout**. Choose the number of cameras on screen, then a layout below it.
 - **Change the order:** select **Change order**. Press OK on a camera, move it with Up and Down, then press OK again. Back cancels.
 - **Edit or delete a camera:** select the camera.
 

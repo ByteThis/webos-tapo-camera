@@ -8,6 +8,7 @@ const ICONS = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
   order: 'M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4',
+  layout: 'M3 5h18v14H3zM14 5v14M14 12h7',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6',
   check: 'M4 12l6 6L20 6',
@@ -171,6 +172,7 @@ function paintState(element, connection, status) {
 
 // The number of big tiles that the person chose for this number of cameras.
 const layoutOf = (count) => (LAYOUTS[count].includes(state.layouts[count]) ? state.layouts[count] : LAYOUTS[count][0]);
+const layoutName = (count, big) => (big ? `${big} big, ${count - big} small` : count === 1 ? '1 camera' : `${count} equal`);
 
 function startTile(element, id, slot, quality) {
   const video = element.querySelector('video');
@@ -797,56 +799,60 @@ const SCREENS = {
   },
 
   settings() {
-    const on = { add: () => open('source'), order: () => open('order') };
-    for (let count = 1; count <= 10; count += 1) {
-      on['tiles' + count] = async () => {
-        await Api.post('tiles', { count });
-        await refresh();
-        document.querySelectorAll('.numbers div').forEach((item, i) => item.classList.toggle('on', i + 1 === count));
-        toast(count === 1 ? '1 camera on screen' : `${count} cameras on screen`);
-        if (Math.min(count, state.cameras.length) > 1) open('layout');
-      };
-    }
+    const on = { screens: () => open('screens'), add: () => open('source'), order: () => open('order') };
     state.cameras.forEach(({ id }) => {
       on[id] = () => open('camera', { id });
     });
+    const count = Math.min(state.tiles, state.cameras.length);
+    const now = count > 1 ? `${count} cameras, ${layoutOf(count) ? layoutName(count, layoutOf(count)) : 'all equal'}` : '1 camera';
     return {
-      html: `<div class="page"><h1>Settings</h1><h2 style="margin-top:0">Cameras on screen</h2>
-        <p style="font-size:30px;margin-bottom:18px;max-width:none">Choose a number, then a layout. More cameras go on the next page.</p>
-        <div class="numbers">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((count) => `<div class="${count === state.tiles ? 'on' : ''}" data-go="tiles${count}" tabindex="-1">${count}</div>`).join('')}</div>
+      html: `<div class="page"><h1>Settings</h1>
+        <div class="list wide"><div data-go="screens" tabindex="-1">${icon('layout')}Screens and layout<div class="gap"></div><span class="value">${now}</span>${icon('right')}</div></div>
         <h2>Your cameras</h2><div class="list long">${state.cameras.length > 1 ? `<div data-go="order" tabindex="-1">${icon('order')}Change order</div>` : ''}${state.cameras.map(({ id, name }) => `<div data-go="${id}" tabindex="-1">${esc(name)}<div class="gap"></div><span class="value">Edit or delete</span>${icon('right')}</div>`).join('')}
         <div data-go="add" tabindex="-1">${icon('plus')}Add camera</div></div></div>`,
-      focus: 'tiles' + state.tiles,
+      focus: 'screens',
       on,
-      key(key) {
-        if (key === 'up' && Focus.current() === $('.list').firstElementChild) {
-          Focus.to('tiles' + state.tiles);
-          return true;
-        }
-        return false;
-      },
     };
   },
 
-  layout() {
-    const count = Math.min(state.tiles, state.cameras.length);
+  // The number of cameras on screen, and below it the layouts for that number.
+  screens() {
     const on = {};
-    const cards = LAYOUTS[count].map((big) => {
-      on['big' + big] = async () => {
-        await Api.post('layout', { count, big });
-        await refresh();
-        back();
-        toast('Saved');
-      };
-      const tiles = tileLayout(count, big).map(({ x, y, w, h }, i) => `<i style="left:${x / 17.28}%;top:${y / 9.72}%;width:${w / 17.28}%;height:${h / 9.72}%">${i + 1}</i>`);
-      return `<div data-go="big${big}" tabindex="-1"><div class="plan">${tiles.join('')}</div>
-        <div>${big ? `${big} big, ${count - big} small` : `${count} equal`}${big === layoutOf(count) ? icon('check') : ''}</div></div>`;
-    });
+    const shown = () => Math.min(state.tiles, state.cameras.length);
+    const draw = () => {
+      const count = shown();
+      const focused = Focus.current();
+      document.querySelectorAll('.numbers div').forEach((item, i) => item.classList.toggle('on', i + 1 === state.tiles));
+      $('.note').textContent = `${count < state.tiles ? `You have ${count} ${count === 1 ? 'camera' : 'cameras'}, so the screen shows ${count}. ` : ''}The numbers show the order of your cameras.`;
+      $('.plans').innerHTML = LAYOUTS[count].map((big) => {
+        const tiles = tileLayout(count, big).map(({ x, y, w, h }, i) => `<i style="left:${x / 17.28}%;top:${y / 9.72}%;width:${w / 17.28}%;height:${h / 9.72}%">${i + 1}</i>`);
+        return `<div data-go="big${big}" tabindex="-1"><div class="plan">${tiles.join('')}</div>
+          <div>${layoutName(count, big)}${big === layoutOf(count) ? icon('check') : ''}</div></div>`;
+      }).join('');
+      if (focused && !Focus.current()) Focus.to('big' + layoutOf(count));
+    };
+    const save = async (action, choice) => {
+      await Api.post(action, choice);
+      await refresh();
+      if ($('.plans')) draw();
+    };
+    for (let count = 1; count <= 10; count += 1) on['tiles' + count] = () => save('tiles', { count });
+    for (const big of [0, 1, 2]) on['big' + big] = () => save('layout', { count: shown(), big });
     return {
-      html: `<div class="page"><h1>Choose a layout</h1><p style="max-width:none">${count < state.tiles ? `You have ${count} cameras, so the screen shows ${count}. ` : ''}The numbers show the order of your cameras.</p>
-        <div class="plans">${cards.join('')}</div></div>`,
-      focus: 'big' + layoutOf(count),
+      html: `<div class="page"><h1>Screens and layout</h1><h2 style="margin-top:0">Cameras on screen</h2>
+        <div class="numbers">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((count) => `<div data-go="tiles${count}" tabindex="-1">${count}</div>`).join('')}</div>
+        <p class="hint">More cameras go on the next page.</p>
+        <h2>Layout</h2><div class="plans"></div><p class="hint note"></p></div>`,
+      enter: draw,
+      focus: 'tiles' + state.tiles,
       on,
+      key(key) {
+        const inNumbers = Boolean(Focus.current() && Focus.current().closest('.numbers'));
+        if (key === 'down' && inNumbers) Focus.to('big' + layoutOf(shown()));
+        else if (key === 'up' && !inNumbers) Focus.to('tiles' + state.tiles);
+        else return false;
+        return true;
+      },
     };
   },
 
