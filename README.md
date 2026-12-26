@@ -46,13 +46,13 @@ Perimeter has no audio, recording or motion alerts.
 
 ## Requirements
 
-- A **rooted** LG TV with a 64-bit (aarch64) processor.
+- A **rooted** LG TV with webOS 10.0 or later and a 64-bit (aarch64) processor.
 - [Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), with the root status OK in its settings.
 - One of these for each camera:
   - **At home:** a camera with RTSP, and its Camera Account.
   - **Anywhere:** a Tapo account and an internet connection.
 
-Tested on an LG G5 with webOS 10.3.1, and on Tapo C510W and C320WS cameras. Other models can work, but are not tested.
+Tested on an LG G5, and on Tapo C510W and C320WS cameras. Other models can work, but are not tested.
 
 ## Installation
 
